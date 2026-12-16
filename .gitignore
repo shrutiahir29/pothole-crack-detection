@@ -21,3 +21,8 @@ dataset/
 # IDE files
 .idea/
 .vscode/
+
+# SQLite databases
+*.db
+*.sqlite
+*.sqlite3
