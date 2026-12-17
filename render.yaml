@@ -1,0 +1,51 @@
+services:
+  - type: web
+    name: roadwatch-api
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: MODEL_PATH
+        value: weights/best_model_640px.pt
+      - key: MODEL_CONF_THRESHOLD
+        value: "0.20"
+      - key: MODEL_IMGSZ
+        value: "640"
+      - key: SEVERITY_MODERATE_PERCENT
+        value: "1.0"
+      - key: SEVERITY_SEVERE_PERCENT
+        value: "5.0"
+      - key: DUPLICATE_DISTANCE_METERS
+        value: "15.0"
+      - key: DUPLICATE_TIME_SECONDS
+        value: "120"
+      - key: ROADWATCH_DB_PATH
+        value: /var/data/roadwatch.db
+      - key: ROADWATCH_EVIDENCE_DIR
+        value: /var/data/evidence
+      - key: CORS_ORIGINS
+        value: "*"
+    # Mount a Render Persistent Disk at /var/data so SQLite DB, evidence images,
+    # and uploaded/downloaded model weights persist across deploys.
+    # disk:
+    #   name: roadwatch-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+
+  - type: web
+    name: roadwatch-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

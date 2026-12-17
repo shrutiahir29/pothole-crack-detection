@@ -8,21 +8,34 @@ __pycache__/
 
 # Environment variables and secrets
 .env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
 
 # Model weights
 *.pt
 
-# Dataset files
+# Dataset & training artifacts (local/Colab outputs)
 dataset/
+Pothole_Crack_Project/
 
-# System files
-.DS_Store
-
-# IDE files
-.idea/
-.vscode/
+# Generated runtime evidence and outputs
+backend/evidence/
+outputs/
 
 # SQLite databases
 *.db
 *.sqlite
 *.sqlite3
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# System & IDE files
+.DS_Store
+.idea/
+.vscode/
