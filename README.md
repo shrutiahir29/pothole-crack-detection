@@ -45,7 +45,11 @@ pothole-crack-detection/
 ├── docs/
 │   └── TRAINING_AND_EVALUATION_REPORT.md
 ├── weights/
-│   └── best_model_640px.pt  # Trained YOLOv8s-seg weights (gitignored)
+│   └── best_model_640px.pt  # Trained YOLOv8s-seg weights (23.8 MB)
+├── confusion_matrix.png     # Validation confusion matrix
+├── results.png              # Training/validation loss & mAP curves (50 epochs)
+├── training_report.md       # Model, dataset, augmentation & mAP report
+├── val_predictions.jpg      # Validation batch predicted segmentation masks
 ├── .env.example
 ├── .gitignore
 ├── render.yaml              # Render Blueprint (API Web Service + Static Frontend)
@@ -152,10 +156,37 @@ To test on an Android phone before deploying:
 | Crack | 0.0297 | 0.00808 |
 | Overall | 0.481 | 0.328 |
 
+- **Measured Inference FPS (Local 640px Benchmark):** **12.36 FPS** (`80.9 ms/frame` average across 5 frames via `POST /predict`).
 - **Crack Segmentation Disclosure:** Held-out crack segmentation performance is weak (`Mask mAP50 = 0.0297`, `Mask mAP50-95 = 0.00808`). Crack predictions require manual human verification.
 - **Severity Disclosure:** Mask-area severity (`Minor < 1%`, `Moderate 1%–5%`, `Severe >= 5%`) is a prototype image-area heuristic, not a certified civil-engineering assessment.
 
-See [docs/TRAINING_AND_EVALUATION_REPORT.md](docs/TRAINING_AND_EVALUATION_REPORT.md) for full training details and dataset attribution/license placeholders.
+Full training details and charts: [training_report.md](training_report.md), [results.png](results.png), [confusion_matrix.png](confusion_matrix.png), and [val_predictions.jpg](val_predictions.jpg).
+
+---
+
+## Datasets Used
+
+Combined YOLO segmentation dataset (`980` images split `684 train / 196 val / 100 test`, ~70% / 20% / 10% prior to training):
+- **Pothole Subset (`780` images):** Roboflow export (`pothole_pic-*_jpg.rf.*.jpg`) — *[TODO: Confirm exact Roboflow dataset name, URL, and licence (e.g., CC BY 4.0)]*.
+- **Crack Subset (`200` images):** Crack images (`crack_2016*` / `crack_IMG_*`) — *[TODO: Confirm exact dataset source (e.g., CRACK500) and licence]*.
+- **How Combined & Why:** Remapped into 2 unified classes (`0: pothole`, `1: crack`) in `data.yaml` so a single YOLOv8s-seg model detects both road defects in real time.
+
+---
+
+## Real Road Test (500m+ Walk)
+
+> Complete this table after walking 500+ metres with your deployed HTTPS app on a real road (following footpath/passenger safety rules):
+
+| Metric | Count / Value |
+| --- | --- |
+| Distance walked | *[TODO: e.g., 550 m]* |
+| Actual potholes/cracks passed | *[TODO]* |
+| Detected by RoadWatch | *[TODO]* |
+| Missed | *[TODO]* |
+| Wrong / false alerts | *[TODO]* |
+
+- **Live Deployed App URL:** *[TODO: Add Render HTTPS URL after deployment]*
+- **Demo Video (3–5 min):** *[TODO: Add repo video path or unlisted YouTube / Google Drive link]*
 
 ---
 
@@ -166,8 +197,8 @@ This repository includes [render.yaml](render.yaml) defining two services:
 2. **`roadwatch-web`** (Static Site): builds `frontend/` via `npm ci && npm run build` and serves `frontend/dist` with SPA routing (`/* -> /index.html`).
 
 ### Deployment Steps
-1. Push this repository to GitHub (confirm `weights/*.pt`, `.env`, `*.db`, `node_modules/`, and `Pothole_Crack_Project/` remain gitignored).
+1. Push this repository to GitHub (`weights/best_model_640px.pt` is tracked at `23.8 MB` so Render can load `YOLO("weights/best_model_640px.pt")` directly).
 2. In Render, choose **New + -> Blueprint** and select your GitHub repository (`render.yaml`).
-3. Make `weights/best_model_640px.pt` available to `roadwatch-api` (for example, via a Render Persistent Disk mounted at `/var/data` with `MODEL_PATH=/var/data/best_model_640px.pt`, or fetching weights during build/startup from your artifact store). Enable the `disk:` block in `render.yaml` on a paid Render plan to persist `/var/data/roadwatch.db` and `/var/data/evidence`.
+3. *(Optional on paid Render plans)* Enable the `disk:` block in `render.yaml` to persist `/var/data/roadwatch.db` and `/var/data/evidence` across restarts.
 4. Set `VITE_API_BASE_URL` on `roadwatch-web` to the HTTPS URL of your deployed `roadwatch-api` service, and set `CORS_ORIGINS` on `roadwatch-api` to your `roadwatch-web` HTTPS URL.
 5. Open the deployed `roadwatch-web` HTTPS URL on an Android phone to grant camera and GPS permissions.

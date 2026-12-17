@@ -133,6 +133,7 @@ export function DashboardPage({
           <div style="color:#CBD5E1;">Confidence: <strong>${(
             report.confidence * 100
           ).toFixed(1)}%</strong></div>
+          <div style="color:#94A3B8;">Lat/Lon: ${lat.toFixed(5)}, ${lon.toFixed(5)}</div>
           <div style="color:#94A3B8;">ID: ${escapeHtml(report.report_id)}</div>
           <div style="color:#94A3B8;">Time: ${escapeHtml(
             formatTimestamp(report.detected_at)
