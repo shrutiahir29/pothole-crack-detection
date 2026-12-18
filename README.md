@@ -11,7 +11,7 @@
 - **Duplicate Report Prevention**: Suppresses duplicate reports of the same class within **15 metres** and **120 seconds** (configurable via environment variables) and returns whether a detection created a new report or matched an existing one.
 - **Live Dashboard & Interactive Map**: Summary statistics cards, Leaflet + OpenStreetMap severity-colored markers with evidence photo popups, 2.5-second auto-refresh, and missing-GPS safety.
 - **Image Upload & Inspection**: Upload photos from phone or computer via `POST /upload-image` and view predicted mask overlays, confidence, severity, and report status.
-- **Model Transparency**: Displays held-out 640px test evaluation metrics and explicitly flags weak crack segmentation performance for manual verification.
+- **Model Transparency**: Displays per-class held-out 640px test metrics, training and evaluation graphs, the training report, and a model-weights download when weights are present on the backend; explicitly flags weak crack segmentation performance for manual verification.
 
 ---
 
@@ -144,6 +144,8 @@ To test on an Android phone before deploying:
 | `POST` | `/upload-image` | Accepts `multipart/form-data` image upload and returns inference results plus base64 original & overlay preview data URLs. |
 | `GET` | `/reports` | Returns aggregate dashboard statistics and filtered reports (`?detection_type=pothole\|crack&severity=minor\|moderate\|severe`). |
 | `GET` | `/metrics` | Returns held-out 640px evaluation metrics, crack & severity disclosures, and live report counts. |
+| `GET` | `/artifacts/{artifact_name}` | Serves the allow-listed training report and evaluation images (`training_report.md`, `results.png`, `confusion_matrix.png`, `val_predictions.jpg`). |
+| `GET` | `/model/weights` | Downloads the configured production model weights when available. |
 | `GET` | `/evidence/{filename}` | Serves saved original and segmentation overlay evidence JPEG images. |
 
 ---
@@ -161,6 +163,27 @@ To test on an Android phone before deploying:
 - **Severity Disclosure:** Mask-area severity (`Minor < 1%`, `Moderate 1%–5%`, `Severe >= 5%`) is a prototype image-area heuristic, not a certified civil-engineering assessment.
 
 Full training details and charts: [training_report.md](training_report.md), [results.png](results.png), [confusion_matrix.png](confusion_matrix.png), and [val_predictions.jpg](val_predictions.jpg).
+
+### Improved Training Recipe
+
+The repository includes a dataset audit and a higher-resolution retraining recipe intended to improve thin-crack recall:
+
+```bash
+python3 scripts/audit_dataset.py
+python3 scripts/train_improved.py --device 0 --imgsz 1280 --epochs 150 --batch 4
+```
+
+The improved recipe uses YOLOv8m-seg at 1280px, stronger long-run scheduling, mosaic/mixup/copy-paste regularization, and longer mosaic warmout. It is a GPU training workflow and should be evaluated on the held-out test split before replacing `weights/best_model_640px.pt`. Do not select a new production weight only because validation loss improves; compare test-mask mAP and review crack false positives/false negatives.
+
+For a crack-focused experiment, oversample crack-containing training images and increase crack classification loss:
+
+```bash
+python3 scripts/train_crack_focused.py --device 0 --imgsz 1280 --epochs 150 --batch 2 --crack-repeat 2
+```
+
+The script creates a repeat-weighted train list in `Pothole_Crack_Project/training_results/_crack_focused_lists/`. It does not modify the combined dataset or automatically replace production weights. Evaluate precision, recall, and mask mAP on the untouched test split and inspect crack predictions visually.
+
+Runtime inference can use separate thresholds. `CRACK_CONF_THRESHOLD=0.05` (default) lets low-confidence crack candidates reach post-filtering while `MODEL_CONF_THRESHOLD=0.20` remains the pothole threshold. Lower crack thresholds may improve recall but can reduce precision and add false positives.
 
 ---
 

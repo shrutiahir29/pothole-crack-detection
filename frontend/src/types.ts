@@ -1,6 +1,8 @@
 export type DamageClass = "pothole" | "crack";
 export type SeverityLevel = "minor" | "moderate" | "severe";
 export type ReportStatus = "created" | "duplicate" | "no_detections" | "skipped";
+export type RepairStatus = "pending" | "verified" | "in_progress" | "resolved";
+export type ReportSource = "detected" | "citizen";
 
 export interface HealthResponse {
   status: string;
@@ -76,6 +78,8 @@ export interface ReportRecord {
   image_path: string | null;
   overlay_image_path: string | null;
   detected_at: string;
+  status: RepairStatus;
+  source: ReportSource;
 }
 
 export interface ReportStats {
@@ -96,6 +100,7 @@ export interface ReportsListResponse {
 
 export interface HeldOutMetricRow {
   class_name: string;
+  test_images: number;
   mask_map50: number;
   mask_map50_95: number;
 }
@@ -106,6 +111,7 @@ export interface MetricsResponse {
     weights_path: string;
     loaded: boolean;
     error: string | null;
+    weights_available: boolean;
     input_size: number;
     default_conf_threshold: number;
     classes: Record<string, string>;

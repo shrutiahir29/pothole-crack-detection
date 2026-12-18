@@ -5,8 +5,9 @@ import {
   Camera,
   FileText,
   Info,
-  ShieldCheck,
+  Route,
   Upload,
+  Users,
 } from "lucide-react";
 import { fetchHealth, fetchMetrics, fetchReports } from "./api";
 import { AboutPerformancePage } from "./components/AboutPerformancePage";
@@ -14,6 +15,7 @@ import { DashboardPage } from "./components/DashboardPage";
 import { ImageUploadPage } from "./components/ImageUploadPage";
 import { LiveDetectionPage } from "./components/LiveDetectionPage";
 import { ReportsPage } from "./components/ReportsPage";
+import { CitizenReportPage } from "./components/CitizenReportPage";
 import type {
   DamageClass,
   HealthResponse,
@@ -23,7 +25,7 @@ import type {
   SeverityLevel,
 } from "./types";
 
-type NavTab = "live" | "dashboard" | "reports" | "upload" | "about";
+type NavTab = "live" | "dashboard" | "reports" | "upload" | "citizen" | "about";
 
 const EMPTY_STATS: ReportStats = {
   total: 0,
@@ -39,8 +41,36 @@ const TABS: { id: NavTab; label: string; icon: typeof Camera }[] = [
   { id: "dashboard", label: "Dashboard", icon: BarChart3 },
   { id: "reports", label: "Reports", icon: FileText },
   { id: "upload", label: "Image Upload", icon: Upload },
+  { id: "citizen", label: "Citizen Report", icon: Users },
   { id: "about", label: "Model Info", icon: Info },
 ];
+
+const PAGE_COPY: Record<NavTab, { title: string; description: string }> = {
+  live: {
+    title: "Street conditions, seen in real time.",
+    description: "Live segmentation and GPS reporting from the road ahead.",
+  },
+  dashboard: {
+    title: "A live map of the road ahead.",
+    description: "Track newly reported potholes and cracks as field observations arrive.",
+  },
+  reports: {
+    title: "Every observation, accounted for.",
+    description: "Review captured evidence, location, confidence, and severity in one place.",
+  },
+  upload: {
+    title: "Inspect a road image.",
+    description: "Run the same segmentation model on a photo before heading into the field.",
+  },
+  citizen: {
+    title: "Report road damage.",
+    description: "Submit a photograph and GPS location for manual verification.",
+  },
+  about: {
+    title: "Evidence behind the model.",
+    description: "Review the training artifacts, held-out results, and operating limits.",
+  },
+};
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("live");
@@ -102,48 +132,50 @@ export default function App() {
   const modelLoaded = health?.model_loaded ?? false;
   const modelError = health?.model_error ?? null;
   const defaultConf = health?.conf_threshold ?? 0.2;
+  const pageCopy = PAGE_COPY[activeTab];
 
   return (
-    <div className="min-h-screen bg-[#070D1A] text-slate-100 flex flex-col">
-      {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#070D1A]/90 backdrop-blur">
+    <div className="roadwatch-app flex min-h-screen flex-col">
+      <header className="roadwatch-header sticky top-0 z-30 border-b">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-500/15 border border-teal-500/40 text-teal-400">
-              <ShieldCheck className="h-5 w-5" />
+            <div className="roadwatch-brandmark">
+              <Route className="h-5 w-5" strokeWidth={2.2} />
             </div>
             <div>
-              <h1 className="text-base font-bold tracking-tight text-white">RoadWatch</h1>
-              <p className="text-[11px] text-slate-400 hidden sm:block">
-                Real-Time Pothole &amp; Crack Detection
+              <h1 className="roadwatch-brand-name text-base font-extrabold">RoadWatch</h1>
+              <p className="roadwatch-brand-caption hidden text-[9px] font-bold sm:block">
+                ROAD SURFACE INTELLIGENCE
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-3 text-xs">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium border ${
+              className={`roadwatch-status-pill ${
                 backendError
-                  ? "border-red-500/40 bg-red-500/10 text-red-300"
+                  ? "is-error"
                   : modelLoaded
-                  ? "border-teal-500/40 bg-teal-500/10 text-teal-300"
-                  : "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                  ? "is-ready"
+                  : "is-missing"
               }`}
             >
-              <Activity className="h-3.5 w-3.5" />
+              <Activity className="h-3.5 w-3.5" aria-hidden="true" />
               {backendError
                 ? "API Offline"
                 : modelLoaded
                 ? "YOLOv8 Ready"
                 : "Model Missing"}
             </span>
+            <span className="roadwatch-status-detail hidden md:inline">
+              FIELD NETWORK / 640PX
+            </span>
           </div>
         </div>
 
-        {/* Navigation Tabs (Mobile-first scrollable) */}
         <nav
           aria-label="Primary navigation"
-          className="mx-auto flex max-w-7xl gap-1.5 overflow-x-auto px-4 pb-2.5"
+          className="roadwatch-nav mx-auto flex max-w-7xl gap-1.5 overflow-x-auto px-4 pb-2.5"
         >
           {TABS.map((tab) => {
             const Icon = tab.icon;
@@ -152,11 +184,10 @@ export default function App() {
               <button
                 key={tab.id}
                 type="button"
+                aria-current={active ? "page" : undefined}
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  active
-                    ? "bg-teal-500 text-slate-950 shadow-md shadow-teal-500/20"
-                    : "bg-[#0B1324] text-slate-300 border border-slate-800 hover:border-slate-700 hover:text-white"
+                className={`roadwatch-tab inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold ${
+                  active ? "is-active" : ""
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -167,10 +198,26 @@ export default function App() {
         </nav>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 space-y-4">
+      <main className="roadwatch-main mx-auto w-full max-w-7xl flex-1 space-y-4 px-4 pb-8">
+        <section className="roadwatch-intro" aria-labelledby="page-title">
+          <div className="roadwatch-intro-copy">
+            <p className="roadwatch-kicker">RoadWatch / Field intelligence</p>
+            <h2 id="page-title" className="roadwatch-intro-title">
+              {pageCopy.title}
+            </h2>
+            <p className="roadwatch-intro-description">{pageCopy.description}</p>
+          </div>
+          <div className="roadwatch-route-art" aria-hidden="true">
+            <div className="roadwatch-route-ribbon" />
+            <div className="roadwatch-route-meta">
+              <span />
+              LIVE FIELD SYSTEM
+            </div>
+          </div>
+        </section>
+
         {backendError && (
-          <div className="rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs text-red-200">
+          <div className="roadwatch-error-banner px-4 py-3 text-xs">
             {backendError}
           </div>
         )}
@@ -217,6 +264,8 @@ export default function App() {
             onReportCreated={loadReports}
           />
         )}
+
+        {activeTab === "citizen" && <CitizenReportPage onSubmitted={() => void loadReports()} />}
 
         {activeTab === "about" && <AboutPerformancePage metrics={metrics} />}
       </main>

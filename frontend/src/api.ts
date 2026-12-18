@@ -3,6 +3,8 @@ import type {
   HealthResponse,
   MetricsResponse,
   PredictResponse,
+  RepairStatus,
+  ReportRecord,
   ReportsListResponse,
   SeverityLevel,
   UploadImageResponse,
@@ -15,6 +17,10 @@ const rawBase = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/,
  * In deployed environments, VITE_API_BASE_URL points directly to the FastAPI backend URL.
  */
 const API_PREFIX = rawBase ? rawBase : "/api";
+
+export function resolveApiUrl(path: string): string {
+  return `${API_PREFIX}${path.startsWith("/") ? path : `/${path}`}`;
+}
 
 export function resolveEvidenceUrl(path: string | null | undefined): string | null {
   if (!path) return null;
@@ -120,4 +126,40 @@ export async function uploadImageForPrediction(params: {
     body: formData,
   });
   return parseJsonOrThrow<UploadImageResponse>(res);
+}
+
+export async function updateReportStatus(
+  reportId: string,
+  statusValue: RepairStatus
+): Promise<ReportRecord> {
+  const res = await fetch(`${API_PREFIX}/reports/${encodeURIComponent(reportId)}/status`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: statusValue }),
+  });
+  return parseJsonOrThrow<ReportRecord>(res);
+}
+
+export async function submitCitizenReport(params: {
+  file: File;
+  detectionType: "pothole" | "crack";
+  severity: SeverityLevel;
+  latitude: number;
+  longitude: number;
+}): Promise<ReportRecord> {
+  const formData = new FormData();
+  formData.append("file", params.file);
+  formData.append("detection_type", params.detectionType);
+  formData.append("severity", params.severity);
+  formData.append("latitude", String(params.latitude));
+  formData.append("longitude", String(params.longitude));
+  const res = await fetch(`${API_PREFIX}/reports/citizen`, {
+    method: "POST",
+    body: formData,
+  });
+  return parseJsonOrThrow<ReportRecord>(res);
+}
+
+export function reportsPdfUrl(): string {
+  return `${API_PREFIX}/reports/pdf`;
 }

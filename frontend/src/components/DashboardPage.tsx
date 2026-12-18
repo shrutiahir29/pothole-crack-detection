@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { MapPin, RefreshCw } from "lucide-react";
-import { resolveEvidenceUrl } from "../api";
-import type { DamageClass, ReportRecord, ReportStats, SeverityLevel } from "../types";
+import { resolveEvidenceUrl, updateReportStatus } from "../api";
+import type { DamageClass, RepairStatus, ReportRecord, ReportStats, SeverityLevel } from "../types";
 import { ClassBadge, SEVERITY_STYLES, SeverityBadge, formatTimestamp } from "./SeverityBadge";
 
 interface DashboardPageProps {
@@ -42,6 +42,7 @@ export function DashboardPage({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const hasCenteredRef = useRef(false);
+  const [hazardAlert, setHazardAlert] = useState<string | null>(null);
 
   const gpsReports = useMemo(
     () =>
@@ -54,6 +55,33 @@ export function DashboardPage({
       ),
     [reports]
   );
+
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const nearby = gpsReports.find((report) => {
+          if (report.severity !== "severe" || report.latitude == null || report.longitude == null) return false;
+          const toRad = (value: number) => (value * Math.PI) / 180;
+          const dLat = toRad(report.latitude - position.coords.latitude);
+          const dLon = toRad(report.longitude - position.coords.longitude);
+          const lat1 = toRad(position.coords.latitude);
+          const lat2 = toRad(report.latitude);
+          const a =
+            Math.sin(dLat / 2) ** 2 +
+            Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+          const distance = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          return distance <= 750;
+        });
+        setHazardAlert(
+          nearby ? `Nearby severe hazard: ${nearby.report_id} is within 750 m.` : null
+        );
+      },
+      () => setHazardAlert(null),
+      { enableHighAccuracy: true, maximumAge: 10000 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [gpsReports]);
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -98,17 +126,46 @@ export function DashboardPage({
     layer.clearLayers();
     const bounds: L.LatLngTuple[] = [];
 
+    const clusters = new Map<string, { lat: number; lon: number; count: number }>();
     for (const report of gpsReports) {
       const lat = report.latitude as number;
       const lon = report.longitude as number;
-      const color = SEVERITY_STYLES[report.severity]?.hex ?? "#2DD4BF";
+      const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+      const cluster = clusters.get(key);
+      if (cluster) {
+        cluster.lat = (cluster.lat * cluster.count + lat) / (cluster.count + 1);
+        cluster.lon = (cluster.lon * cluster.count + lon) / (cluster.count + 1);
+        cluster.count += 1;
+      } else {
+        clusters.set(key, { lat, lon, count: 1 });
+      }
+    }
+    for (const cluster of clusters.values()) {
+      L.circle([cluster.lat, cluster.lon], {
+        radius: 180 + cluster.count * 90,
+        color: "transparent",
+        fillColor: cluster.count >= 3 ? "#ef4444" : cluster.count === 2 ? "#f59e0b" : "#6366f1",
+        fillOpacity: Math.min(0.42, 0.16 + cluster.count * 0.07),
+      }).bindTooltip(`${cluster.count} nearby report${cluster.count === 1 ? "" : "s"}`).addTo(layer);
+    }
+
+    for (const report of gpsReports) {
+      const lat = report.latitude as number;
+      const lon = report.longitude as number;
+      const color = SEVERITY_STYLES[report.severity]?.hex ?? "#6366f1";
+      const statusColor: Record<string, string> = {
+        pending: "#94a3b8",
+        verified: "#38bdf8",
+        in_progress: "#f59e0b",
+        resolved: "#a78bfa",
+      };
       bounds.push([lat, lon]);
 
       const marker = L.circleMarker([lat, lon], {
         radius: report.severity === "severe" ? 10 : report.severity === "moderate" ? 8.5 : 7,
         fillColor: color,
-        color: "#070D1A",
-        weight: 2,
+        color: statusColor[report.status ?? "pending"] ?? "#94a3b8",
+        weight: 3,
         opacity: 1,
         fillOpacity: 0.9,
       });
@@ -135,6 +192,7 @@ export function DashboardPage({
           ).toFixed(1)}%</strong></div>
           <div style="color:#94A3B8;">Lat/Lon: ${lat.toFixed(5)}, ${lon.toFixed(5)}</div>
           <div style="color:#94A3B8;">ID: ${escapeHtml(report.report_id)}</div>
+          <div style="color:#94A3B8;">Status: ${escapeHtml(report.status ?? "pending")}</div>
           <div style="color:#94A3B8;">Time: ${escapeHtml(
             formatTimestamp(report.detected_at)
           )}</div>
@@ -161,14 +219,36 @@ export function DashboardPage({
     { label: "Severe", value: stats.severe, accent: "text-red-400" },
   ];
 
+  const analytics = useMemo(() => {
+    const areas = new Map<string, number>();
+    const byDay = new Map<string, number>();
+    for (const report of reports) {
+      if (report.latitude != null && report.longitude != null) {
+        const key = `${report.latitude.toFixed(2)}, ${report.longitude.toFixed(2)}`;
+        areas.set(key, (areas.get(key) ?? 0) + 1);
+      }
+      const day = report.detected_at.slice(0, 10);
+      byDay.set(day, (byDay.get(day) ?? 0) + 1);
+    }
+    return {
+      areas: [...areas.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5),
+      byDay: [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-7),
+    };
+  }, [reports]);
+
   return (
     <div className="space-y-4">
+      {hazardAlert && (
+        <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-300">
+          Hazard alert: {hazardAlert}
+        </div>
+      )}
       {/* Statistics Row */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {statCards.map((card) => (
           <div
             key={card.label}
-            className="rounded-2xl border border-slate-800 bg-[#0B1324] p-4 shadow-md"
+            className="roadwatch-stat-card rounded-2xl border border-slate-800 bg-[#0B1324] p-4 shadow-md"
           >
             <p className="text-xs font-medium text-slate-400">{card.label}</p>
             <p className={`mt-1.5 text-2xl font-bold tracking-tight ${card.accent}`}>
@@ -290,6 +370,20 @@ export function DashboardPage({
                         <ClassBadge damageClass={report.detection_type} />
                         <SeverityBadge severity={report.severity} />
                       </div>
+                      <select
+                        aria-label={`Repair status for ${report.report_id}`}
+                        value={report.status ?? "pending"}
+                        onChange={async (event) => {
+                          await updateReportStatus(report.report_id, event.target.value as RepairStatus);
+                          onRefresh();
+                        }}
+                        className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-[10px] capitalize text-slate-200"
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="verified">Verified</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="resolved">Resolved</option>
+                      </select>
                       <p className="truncate font-mono text-[11px] text-slate-300">
                         {report.report_id} • {(report.confidence * 100).toFixed(1)}%
                       </p>
@@ -309,6 +403,39 @@ export function DashboardPage({
             )}
           </div>
         </div>
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        <section className="rounded-2xl border border-slate-800 bg-[#0B1324] p-4">
+          <h3 className="text-sm font-semibold text-white">Most affected areas</h3>
+          <div className="mt-3 space-y-2">
+            {analytics.areas.length ? analytics.areas.map(([area, count]) => (
+              <div key={area} className="flex items-center justify-between text-xs text-slate-300">
+                <span className="font-mono">{area}</span><span className="font-bold text-sky-300">{count}</span>
+              </div>
+            )) : <p className="text-xs text-slate-400">No GPS reports yet.</p>}
+          </div>
+        </section>
+        <section className="rounded-2xl border border-slate-800 bg-[#0B1324] p-4">
+          <h3 className="text-sm font-semibold text-white">Damage & severity distribution</h3>
+          <div className="mt-3 space-y-2 text-xs text-slate-300">
+            {[["Potholes", stats.pothole, "bg-sky-400"], ["Cracks", stats.crack, "bg-violet-400"], ["Minor", stats.minor, "bg-teal-400"], ["Moderate", stats.moderate, "bg-amber-400"], ["Severe", stats.severe, "bg-red-400"]].map(([label, value, color]) => (
+              <div key={String(label)} className="flex items-center gap-2">
+                <span className="w-16">{label}</span><span className={`h-2 rounded ${color}`} style={{ width: `${Math.max(3, stats.total ? (Number(value) / stats.total) * 100 : 0)}%` }} /><b>{String(value)}</b>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="rounded-2xl border border-slate-800 bg-[#0B1324] p-4">
+          <h3 className="text-sm font-semibold text-white">Reports over time</h3>
+          <div className="mt-3 flex h-24 items-end gap-2">
+            {analytics.byDay.map(([day, count]) => (
+              <div key={day} className="flex flex-1 flex-col items-center gap-1 text-[9px] text-slate-400">
+                <span>{count}</span><span className="w-full rounded-t bg-indigo-400/70" style={{ height: `${Math.max(8, count * 12)}px` }} /><span>{day.slice(5)}</span>
+              </div>
+            ))}
+            {!analytics.byDay.length && <p className="text-xs text-slate-400">No report history.</p>}
+          </div>
+        </section>
       </div>
     </div>
   );

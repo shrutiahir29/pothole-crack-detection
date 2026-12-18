@@ -49,7 +49,9 @@ CREATE TABLE IF NOT EXISTS reports (
     longitude REAL,
     image_path TEXT,
     overlay_image_path TEXT,
-    detected_at TEXT NOT NULL
+    detected_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    source TEXT NOT NULL DEFAULT 'detected'
 );
 """
 
@@ -130,6 +132,17 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
             conn.execute(CREATE_DETECTIONS_TABLE_SQL)
             conn.execute(CREATE_REPORTS_TABLE_SQL)
             conn.execute(CREATE_REPORTS_INDEX_SQL)
+            report_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(reports)").fetchall()
+            }
+            if "status" not in report_columns:
+                conn.execute(
+                    "ALTER TABLE reports ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'"
+                )
+            if "source" not in report_columns:
+                conn.execute(
+                    "ALTER TABLE reports ADD COLUMN source TEXT NOT NULL DEFAULT 'detected'"
+                )
     except sqlite3.Error as exc:
         raise RuntimeError(f"Failed to initialize database at {db_path}: {exc}") from exc
 
@@ -173,7 +186,9 @@ def find_duplicate_report(
         longitude,
         image_path,
         overlay_image_path,
-        detected_at
+        detected_at,
+        status,
+        source
     FROM reports
     WHERE detection_type = ?
       AND latitude IS NOT NULL
@@ -226,6 +241,8 @@ def insert_report(
     image_path: str | None = None,
     overlay_image_path: str | None = None,
     detected_at: str | None = None,
+    status_value: str = "pending",
+    source: str = "detected",
     db_path: Path | str = DB_PATH,
 ) -> dict[str, Any]:
     """Insert a new RoadWatch report and return the stored row dictionary."""
@@ -244,9 +261,11 @@ def insert_report(
         longitude,
         image_path,
         overlay_image_path,
-        detected_at
+        detected_at,
+        status,
+        source
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     """
 
     try:
@@ -264,6 +283,8 @@ def insert_report(
                     image_path,
                     overlay_image_path,
                     timestamp,
+                    status_value,
+                    source,
                 ),
             )
             row_id = cursor.lastrowid
@@ -366,6 +387,28 @@ def get_report_stats(db_path: Path | str = DB_PATH) -> dict[str, int]:
             return {key: int(row[key]) for key in row.keys()}
     except sqlite3.Error as exc:
         raise RuntimeError(f"Failed to compute report statistics: {exc}") from exc
+
+
+def update_report_status(
+    report_id: str,
+    status_value: str,
+    db_path: Path | str = DB_PATH,
+) -> dict[str, Any] | None:
+    valid_statuses = ("pending", "verified", "in_progress", "resolved")
+    if status_value not in valid_statuses:
+        raise ValueError(f"status must be one of: {', '.join(valid_statuses)}")
+    try:
+        with get_connection(db_path) as conn:
+            conn.execute(
+                "UPDATE reports SET status = ? WHERE report_id = ?;",
+                (status_value, report_id),
+            )
+            row = conn.execute(
+                "SELECT * FROM reports WHERE report_id = ?;", (report_id,)
+            ).fetchone()
+            return dict(row) if row is not None else None
+    except sqlite3.Error as exc:
+        raise RuntimeError(f"Failed to update report {report_id}: {exc}") from exc
 
 
 # ---------------------------------------------------------------------------

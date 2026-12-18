@@ -5,9 +5,9 @@ export const SEVERITY_STYLES: Record<
   { badge: string; dot: string; hex: string; label: string }
 > = {
   minor: {
-    badge: "bg-teal-500/15 text-teal-300 border border-teal-500/40",
-    dot: "bg-teal-400",
-    hex: "#2DD4BF",
+    badge: "bg-sky-500/15 text-sky-300 border border-sky-500/40",
+    dot: "bg-sky-400",
+    hex: "#38BDF8",
     label: "Minor (<1%)",
   },
   moderate: {

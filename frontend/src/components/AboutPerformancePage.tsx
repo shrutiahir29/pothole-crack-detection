@@ -1,14 +1,25 @@
-import { AlertTriangle, Cpu, Info, ShieldAlert } from "lucide-react";
+import {
+  AlertTriangle,
+  Cpu,
+  Download,
+  ExternalLink,
+  FileText,
+  Info,
+  ShieldAlert,
+} from "lucide-react";
+import { resolveApiUrl } from "../api";
 import type { HeldOutMetricRow, MetricsResponse } from "../types";
 
 const FALLBACK_METRICS: HeldOutMetricRow[] = [
-  { class_name: "Pothole", mask_map50: 0.931, mask_map50_95: 0.649 },
-  { class_name: "Crack", mask_map50: 0.0297, mask_map50_95: 0.00808 },
-  { class_name: "Overall", mask_map50: 0.481, mask_map50_95: 0.328 },
+  { class_name: "Pothole", test_images: 80, mask_map50: 0.931, mask_map50_95: 0.649 },
+  { class_name: "Crack", test_images: 20, mask_map50: 0.0297, mask_map50_95: 0.00808 },
+  { class_name: "Overall", test_images: 100, mask_map50: 0.481, mask_map50_95: 0.328 },
 ];
 
 export function AboutPerformancePage({ metrics }: { metrics: MetricsResponse | null }) {
   const rows = metrics?.held_out_test_metrics ?? FALLBACK_METRICS;
+  const weightsAvailable = metrics?.model.weights_available ?? false;
+  const trainingReportUrl = resolveApiUrl("/artifacts/training_report.md");
 
   return (
     <div className="space-y-4">
@@ -27,6 +38,31 @@ export function AboutPerformancePage({ metrics }: { metrics: MetricsResponse | n
               <code className="text-teal-300">0: pothole</code> and{" "}
               <code className="text-teal-300">1: crack</code>.
             </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {weightsAvailable ? (
+                <a
+                  href={resolveApiUrl("/model/weights")}
+                  className="inline-flex items-center gap-2 rounded-lg bg-teal-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-teal-400"
+                >
+                  <Download className="h-4 w-4" />
+                  Download model weights
+                </a>
+              ) : (
+                <span className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  Model weights are not available on this backend.
+                </span>
+              )}
+              <a
+                href={trainingReportUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-teal-500/50 hover:text-white"
+              >
+                <FileText className="h-4 w-4" />
+                Open training report
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
           </div>
         </div>
 
@@ -36,6 +72,7 @@ export function AboutPerformancePage({ metrics }: { metrics: MetricsResponse | n
             <thead className="bg-slate-900/90 text-xs uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-4 py-3">Class</th>
+                <th className="px-4 py-3">Test Images</th>
                 <th className="px-4 py-3">Mask mAP50</th>
                 <th className="px-4 py-3">Mask mAP50-95</th>
               </tr>
@@ -44,6 +81,7 @@ export function AboutPerformancePage({ metrics }: { metrics: MetricsResponse | n
               {rows.map((row) => (
                 <tr key={row.class_name} className="hover:bg-slate-900/40">
                   <td className="px-4 py-3 font-semibold">{row.class_name}</td>
+                  <td className="px-4 py-3 font-mono">{row.test_images}</td>
                   <td className="px-4 py-3 font-mono">{row.mask_map50}</td>
                   <td className="px-4 py-3 font-mono">{row.mask_map50_95}</td>
                 </tr>
@@ -51,7 +89,48 @@ export function AboutPerformancePage({ metrics }: { metrics: MetricsResponse | n
             </tbody>
           </table>
         </div>
+        <p className="mt-2 text-[11px] text-slate-400">
+          mAP values are segmentation metrics measured on the held-out test set; test image
+          counts are shown per class.
+        </p>
       </div>
+
+      <section className="rounded-2xl border border-slate-800 bg-[#0B1324] p-5 shadow-xl">
+        <div className="mb-4">
+          <h3 className="text-base font-semibold text-white">Training &amp; Evaluation Graphs</h3>
+          <p className="mt-1 text-xs text-slate-400">
+            Training curves, validation confusion matrix, and validation mask examples.
+          </p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {[
+            { name: "Training results", file: "results.png" },
+            { name: "Validation confusion matrix", file: "confusion_matrix.png" },
+            { name: "Validation predictions", file: "val_predictions.jpg" },
+          ].map((artifact) => {
+            const imageUrl = resolveApiUrl(`/artifacts/${artifact.file}`);
+            return (
+              <a
+                key={artifact.file}
+                href={imageUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60 transition hover:border-teal-500/50"
+              >
+                <img
+                  src={imageUrl}
+                  alt={artifact.name}
+                  loading="lazy"
+                  className="aspect-video w-full bg-white object-contain"
+                />
+                <span className="block px-3 py-2 text-xs font-medium text-slate-200">
+                  {artifact.name}
+                </span>
+              </a>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Mandatory Disclosures */}
       <div className="grid gap-4 md:grid-cols-2">

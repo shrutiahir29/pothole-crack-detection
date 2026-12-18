@@ -2,35 +2,502 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
 @layer base {
   html,
+  body,
+  #root {
+    min-height: 100%;
+    margin: 0;
+  }
+
   body {
-    background-color: #070d1a;
-    color: #f1f5f9;
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-      Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #1e293b;
+    background:
+      radial-gradient(circle at 10% 8%, rgba(199, 210, 254, 0.72), transparent 29rem),
+      radial-gradient(circle at 90% 16%, rgba(186, 230, 253, 0.58), transparent 31rem),
+      radial-gradient(circle at 52% 94%, rgba(221, 214, 254, 0.48), transparent 34rem),
+      #f5f7fb;
+  }
+
+  button,
+  input,
+  select {
+    font: inherit;
   }
 }
 
-/* Ensure Leaflet map containers & dark-theme popups blend with RoadWatch UI */
+.roadwatch-app {
+  min-height: 100vh;
+  color: #1e293b;
+  background:
+    linear-gradient(rgba(51, 65, 85, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(51, 65, 85, 0.018) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.roadwatch-app::before,
+.roadwatch-app::after {
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 9999px;
+  content: "";
+  filter: blur(70px);
+}
+
+.roadwatch-app::before {
+  top: 18%;
+  left: -8rem;
+  height: 22rem;
+  width: 22rem;
+  background: rgba(129, 140, 248, 0.18);
+}
+
+.roadwatch-app::after {
+  right: -8rem;
+  bottom: 8%;
+  height: 24rem;
+  width: 24rem;
+  background: rgba(56, 189, 248, 0.13);
+}
+
+.roadwatch-header {
+  border-color: rgba(148, 163, 184, 0.22) !important;
+  background: rgba(255, 255, 255, 0.72) !important;
+  box-shadow: 0 10px 36px rgba(51, 65, 85, 0.09);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+}
+
+.roadwatch-brandmark {
+  position: relative;
+  display: grid;
+  height: 2.65rem;
+  width: 2.65rem;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  border-radius: 0.9rem;
+  color: #fff;
+  background: linear-gradient(145deg, rgba(99, 102, 241, 0.96), rgba(14, 165, 233, 0.78));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.42), 0 8px 24px rgba(99, 102, 241, 0.22);
+}
+
+.roadwatch-brandmark::after {
+  position: absolute;
+  right: -0.55rem;
+  bottom: -0.65rem;
+  height: 1.8rem;
+  width: 1.8rem;
+  border: 1px dashed rgba(224, 231, 255, 0.72);
+  border-radius: 50%;
+  content: "";
+}
+
+.roadwatch-brand-name {
+  color: #1e293b;
+  letter-spacing: -0.045em;
+}
+
+.roadwatch-brand-caption,
+.roadwatch-status-detail {
+  color: #64748b;
+  letter-spacing: 0.13em;
+}
+
+.roadwatch-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 9999px;
+  padding: 0.42rem 0.75rem;
+  background: rgba(255, 255, 255, 0.62);
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
+  backdrop-filter: blur(12px);
+}
+
+.roadwatch-status-pill.is-ready {
+  border-color: rgba(14, 165, 233, 0.28);
+  background: rgba(224, 242, 254, 0.72);
+  color: #0369a1;
+}
+
+.roadwatch-status-pill.is-error {
+  border-color: rgba(244, 63, 94, 0.28);
+  background: rgba(255, 241, 242, 0.78);
+  color: #be123c;
+}
+
+.roadwatch-status-pill.is-missing {
+  border-color: rgba(245, 158, 11, 0.32);
+  background: rgba(255, 251, 235, 0.82);
+  color: #92400e;
+}
+
+.roadwatch-status-detail {
+  font-size: 0.63rem;
+  font-weight: 700;
+}
+
+.roadwatch-nav {
+  scrollbar-width: none;
+}
+
+.roadwatch-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.roadwatch-tab {
+  border: 1px solid transparent;
+  color: #64748b;
+  transition: 160ms ease;
+}
+
+.roadwatch-tab:hover {
+  border-color: rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.62);
+  color: #334155;
+}
+
+.roadwatch-tab.is-active {
+  border-color: rgba(99, 102, 241, 0.28);
+  background: linear-gradient(135deg, rgba(224, 231, 255, 0.92), rgba(224, 242, 254, 0.82));
+  color: #3730a3;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.84), 0 8px 22px rgba(99, 102, 241, 0.12);
+}
+
+.roadwatch-main {
+  padding-top: 1.35rem;
+}
+
+.roadwatch-intro {
+  position: relative;
+  display: flex;
+  min-height: 10.25rem;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  gap: 1.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 1.5rem;
+  padding: 1.6rem 1.85rem;
+  background:
+    radial-gradient(circle at 85% 10%, rgba(125, 211, 252, 0.28), transparent 15rem),
+    linear-gradient(135deg, rgba(224, 231, 255, 0.82), rgba(255, 255, 255, 0.68));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.92), 0 22px 55px rgba(51, 65, 85, 0.12);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+}
+
+.roadwatch-intro::after {
+  position: absolute;
+  right: 10%;
+  bottom: -8rem;
+  height: 16rem;
+  width: 16rem;
+  border: 1px solid rgba(99, 102, 241, 0.16);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1.3rem rgba(99, 102, 241, 0.045),
+    0 0 0 2.6rem rgba(99, 102, 241, 0.025);
+  content: "";
+}
+
+.roadwatch-intro-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 42rem;
+}
+
+.roadwatch-kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #4f46e5;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+
+.roadwatch-kicker::before {
+  height: 2px;
+  width: 1.45rem;
+  background: #6366f1;
+  content: "";
+}
+
+.roadwatch-intro-title {
+  margin-top: 0.55rem;
+  color: #1e293b;
+  font-size: clamp(1.45rem, 3vw, 2.1rem);
+  font-weight: 720;
+  letter-spacing: -0.045em;
+  line-height: 1.14;
+}
+
+.roadwatch-intro-description {
+  margin-top: 0.55rem;
+  max-width: 38rem;
+  color: #475569;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.roadwatch-route-art {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 13rem;
+  min-height: 6rem;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.roadwatch-route-ribbon {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.15rem;
+  height: 4.65rem;
+  width: 14rem;
+  transform: rotate(-17deg);
+  border-top: 2px solid rgba(99, 102, 241, 0.28);
+  border-bottom: 2px solid rgba(99, 102, 241, 0.28);
+  border-radius: 48%;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 1.25rem, rgba(99, 102, 241, 0.72) 1.25rem 1.55rem, transparent 1.55rem 2.25rem)
+    center / 100% 2px no-repeat;
+}
+
+.roadwatch-route-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 9999px;
+  padding: 0.4rem 0.7rem;
+  background: rgba(255, 255, 255, 0.72);
+  color: #4338ca;
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  backdrop-filter: blur(12px);
+}
+
+.roadwatch-route-meta span {
+  height: 0.42rem;
+  width: 0.42rem;
+  border-radius: 50%;
+  background: #6366f1;
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
+}
+
+.roadwatch-error-banner {
+  border: 1px solid rgba(244, 63, 94, 0.28);
+  border-radius: 1rem;
+  background: rgba(255, 241, 242, 0.78);
+  color: #be123c;
+  backdrop-filter: blur(16px);
+}
+
+.roadwatch-app [class~="bg-[#070D1A]"],
+.roadwatch-app [class~="bg-[#060B16]"] {
+  background-color: rgba(255, 255, 255, 0.64) !important;
+}
+
+.roadwatch-app [class~="bg-[#0B1324]"],
+.roadwatch-app [class~="bg-slate-900"],
+.roadwatch-app [class~="bg-slate-900/90"],
+.roadwatch-app [class~="bg-slate-900/70"],
+.roadwatch-app [class~="bg-slate-900/60"],
+.roadwatch-app [class~="bg-slate-900/50"],
+.roadwatch-app [class~="bg-slate-800"],
+.roadwatch-app [class~="bg-slate-950/40"],
+.roadwatch-app [class~="bg-slate-950/60"] {
+  border-color: rgba(148, 163, 184, 0.22) !important;
+  background-color: rgba(255, 255, 255, 0.66) !important;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.9), 0 18px 42px rgba(51, 65, 85, 0.1);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+}
+
+.roadwatch-app [class~="border-slate-800"],
+.roadwatch-app [class~="border-slate-800/90"],
+.roadwatch-app [class~="border-slate-700"] {
+  border-color: rgba(148, 163, 184, 0.25) !important;
+}
+
+.roadwatch-app [class~="text-white"],
+.roadwatch-app [class~="text-slate-100"] {
+  color: #1e293b !important;
+}
+
+.roadwatch-app [class~="text-slate-200"] {
+  color: #334155 !important;
+}
+
+.roadwatch-app [class~="text-slate-300"] {
+  color: #475569 !important;
+}
+
+.roadwatch-app [class~="text-slate-400"],
+.roadwatch-app [class~="text-slate-500"] {
+  color: #64748b !important;
+}
+
+.roadwatch-app [class~="text-teal-300"],
+.roadwatch-app [class~="text-teal-400"],
+.roadwatch-app [class~="text-sky-300"],
+.roadwatch-app [class~="text-sky-400"] {
+  color: #0284c7 !important;
+}
+
+.roadwatch-app [class~="text-violet-300"],
+.roadwatch-app [class~="text-violet-400"] {
+  color: #7c3aed !important;
+}
+
+.roadwatch-app [class~="text-amber-100"],
+.roadwatch-app [class~="text-amber-200"],
+.roadwatch-app [class~="text-amber-300"],
+.roadwatch-app [class~="text-amber-400"] {
+  color: #b45309 !important;
+}
+
+.roadwatch-app [class~="text-red-200"],
+.roadwatch-app [class~="text-red-300"],
+.roadwatch-app [class~="text-red-400"] {
+  color: #be123c !important;
+}
+
+.roadwatch-app [class~="bg-teal-500"] {
+  background: linear-gradient(135deg, #6366f1, #0ea5e9) !important;
+  color: #fff !important;
+  box-shadow: 0 10px 28px rgba(99, 102, 241, 0.22);
+}
+
+.roadwatch-app [class~="bg-teal-500/10"],
+.roadwatch-app [class~="bg-teal-500/15"],
+.roadwatch-app [class~="bg-sky-500/15"],
+.roadwatch-app [class~="bg-violet-500/15"] {
+  background-color: rgba(224, 231, 255, 0.62) !important;
+}
+
+.roadwatch-app [class~="bg-amber-500/10"],
+.roadwatch-app [class~="bg-amber-500/15"] {
+  background-color: rgba(254, 243, 199, 0.72) !important;
+}
+
+.roadwatch-app [class~="bg-red-500/10"] {
+  background-color: rgba(255, 228, 230, 0.72) !important;
+}
+
+.roadwatch-app [class~="border-teal-500/30"],
+.roadwatch-app [class~="border-teal-500/40"],
+.roadwatch-app [class~="border-teal-500/50"],
+.roadwatch-app [class~="border-teal-500/60"],
+.roadwatch-app [class~="border-sky-500/40"],
+.roadwatch-app [class~="border-violet-500/40"] {
+  border-color: rgba(99, 102, 241, 0.28) !important;
+}
+
+.roadwatch-app [class~="hover:bg-teal-400"]:hover {
+  background: linear-gradient(135deg, #4f46e5, #0284c7) !important;
+}
+
+.roadwatch-app [class~="focus:border-teal-500"]:focus,
+.roadwatch-app [class~="hover:border-teal-500/60"]:hover,
+.roadwatch-app [class~="hover:border-teal-500/50"]:hover {
+  border-color: #6366f1 !important;
+}
+
+.roadwatch-stat-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.roadwatch-stat-card::after {
+  position: absolute;
+  top: -1.6rem;
+  right: -1.35rem;
+  height: 4.2rem;
+  width: 4.2rem;
+  border: 1px solid rgba(99, 102, 241, 0.16);
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.55rem rgba(99, 102, 241, 0.045);
+  content: "";
+}
+
+.roadwatch-stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.92), 0 16px 38px rgba(51, 65, 85, 0.14) !important;
+}
+
+.roadwatch-app input[type="range"] {
+  accent-color: #6366f1;
+}
+
+.camera-stage [class~="text-slate-100"],
+.camera-stage [class~="text-slate-200"] {
+  color: #f8fafc !important;
+}
+
+.camera-stage [class~="text-slate-300"],
+.camera-stage [class~="text-slate-400"] {
+  color: #cbd5e1 !important;
+}
+
 .leaflet-container {
-  background: #0b1324;
+  background: #e8eef7;
   font-family: inherit;
 }
 
 .roadwatch-popup .leaflet-popup-content-wrapper {
-  background: #0f172a;
-  color: #f1f5f9;
-  border: 1px solid #334155;
-  border-radius: 0.75rem;
-  box-shadow: 0 18px 36px -12px rgba(0, 0, 0, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 0.9rem;
+  color: #334155;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 18px 42px rgba(51, 65, 85, 0.18);
+  backdrop-filter: blur(18px);
 }
 
 .roadwatch-popup .leaflet-popup-tip {
-  background: #0f172a;
-  border: 1px solid #334155;
+  background: rgba(255, 255, 255, 0.94);
 }
 
 .roadwatch-popup .leaflet-popup-close-button {
-  color: #94a3b8;
+  color: #64748b;
+}
+
+@media (max-width: 640px) {
+  .roadwatch-intro {
+    min-height: auto;
+    padding: 1.3rem 1.15rem;
+  }
+
+  .roadwatch-route-art {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

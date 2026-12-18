@@ -493,7 +493,7 @@ export function LiveDetectionPage({
             </div>
           </div>
 
-          <div className="relative aspect-[4/3] sm:aspect-video w-full overflow-hidden rounded-xl border border-slate-800 bg-[#060B16]">
+          <div className="camera-stage relative aspect-[4/3] sm:aspect-video w-full overflow-hidden rounded-xl border border-slate-800 bg-[#060B16]">
             <video
               ref={videoRef}
               playsInline

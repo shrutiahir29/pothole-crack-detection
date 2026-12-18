@@ -7,17 +7,30 @@ storage, live dashboard statistics, and transparent model performance metrics.
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from PIL import Image
+from io import BytesIO
+
+try:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image as PDFImage, Paragraph, SimpleDocTemplate, Spacer, Table
+except ImportError:
+    colors = None
 
 try:
     from backend import database
-    from backend.config import settings
+    from backend.config import BASE_DIR, settings
     from backend.detector import (
         InferenceResult,
         RoadDamageDetector,
@@ -27,7 +40,7 @@ try:
     )
 except ImportError:
     import database
-    from config import settings
+    from config import BASE_DIR, settings
     from detector import (
         InferenceResult,
         RoadDamageDetector,
@@ -47,6 +60,12 @@ detector = RoadDamageDetector(
 )
 
 SEVERITY_RANK: dict[str, int] = {"minor": 1, "moderate": 2, "severe": 3}
+TRAINING_ARTIFACTS = {
+    "training_report.md": BASE_DIR / "training_report.md",
+    "results.png": BASE_DIR / "results.png",
+    "confusion_matrix.png": BASE_DIR / "confusion_matrix.png",
+    "val_predictions.jpg": BASE_DIR / "val_predictions.jpg",
+}
 
 
 @asynccontextmanager
@@ -175,6 +194,12 @@ class ReportRecord(BaseModel):
     image_path: str | None = None
     overlay_image_path: str | None = None
     detected_at: str
+    status: Literal["pending", "verified", "in_progress", "resolved"] = "pending"
+    source: Literal["detected", "citizen"] = "detected"
+
+
+class StatusUpdate(BaseModel):
+    status: Literal["pending", "verified", "in_progress", "resolved"]
 
 
 class ReportStats(BaseModel):
@@ -497,6 +522,107 @@ def list_reports(
     )
 
 
+@app.post("/reports/{report_id}/status", response_model=ReportRecord, tags=["Reports"])
+def update_report_status(report_id: str, payload: StatusUpdate) -> ReportRecord:
+    try:
+        updated = database.update_report_status(
+            report_id,
+            payload.status,
+            db_path=settings.db_path,
+        )
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    if updated is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found.")
+    return ReportRecord(**updated)
+
+
+@app.post("/reports/citizen", response_model=ReportRecord, tags=["Reports"])
+async def create_citizen_report(
+    file: UploadFile = File(...),
+    detection_type: Literal["pothole", "crack"] = Form(...),
+    severity: Literal["minor", "moderate", "severe"] = Form("minor"),
+    latitude: float = Form(...),
+    longitude: float = Form(...),
+) -> ReportRecord:
+    _validate_inputs(latitude, longitude, None)
+    image_bytes = await file.read()
+    if not image_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Image file is empty.")
+
+    settings.evidence_dir.mkdir(parents=True, exist_ok=True)
+    report_id = f"CW-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:6].upper()}"
+    filename = f"{report_id}_original.jpg"
+    image_path = settings.evidence_dir / filename
+    try:
+        with Image.open(BytesIO(image_bytes)) as image:
+            image.convert("RGB").save(image_path, format="JPEG", quality=90)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid image file.") from exc
+
+    saved = database.insert_report(
+        report_id=report_id,
+        detection_type=detection_type,
+        confidence=0.0,
+        severity=severity,
+        mask_area_percent=0.0,
+        latitude=latitude,
+        longitude=longitude,
+        image_path=f"/evidence/{filename}",
+        detected_at=datetime.now(timezone.utc).isoformat(),
+        status_value="pending",
+        source="citizen",
+        db_path=settings.db_path,
+    )
+    return ReportRecord(**saved)
+
+
+@app.get("/reports/pdf", tags=["Reports"])
+def download_reports_pdf() -> Response:
+    if colors is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="PDF support is not installed.")
+    reports = database.get_reports(limit=1000, db_path=settings.db_path)
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=letter)
+    styles = getSampleStyleSheet()
+    story = [
+        Paragraph("RoadWatch Road Damage Report", styles["Title"]),
+        Paragraph(f"Generated: {datetime.now(timezone.utc).isoformat()}", styles["Normal"]),
+        Spacer(1, 16),
+    ]
+    story.append(Paragraph(f"Total reports: {len(reports)}", styles["Heading2"]))
+    for report in reports:
+        story.append(Spacer(1, 12))
+        story.append(Paragraph(report["report_id"], styles["Heading3"]))
+        story.append(
+            Paragraph(
+                f"{report['detection_type'].title()} | Severity: {report['severity']} | "
+                f"Status: {report.get('status', 'pending')} | Source: {report.get('source', 'detected')}<br/>"
+                f"Coordinates: {report.get('latitude')}, {report.get('longitude')}<br/>"
+                f"Timestamp: {report['detected_at']}",
+                styles["Normal"],
+            )
+        )
+        image_path = report.get("overlay_image_path") or report.get("image_path")
+        if image_path:
+            disk_path = settings.evidence_dir / Path(image_path).name
+            if disk_path.is_file():
+                try:
+                    image = PDFImage(str(disk_path), width=240, height=150)
+                    story.append(image)
+                except Exception:
+                    pass
+    doc.build(story)
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="roadwatch-report.pdf"'},
+    )
+
+
 @app.get("/metrics", tags=["Metrics"])
 def get_metrics() -> dict[str, Any]:
     """Return held-out model evaluation metrics, disclosures, and live report counts."""
@@ -507,14 +633,30 @@ def get_metrics() -> dict[str, Any]:
             "weights_path": str(settings.model_path),
             "loaded": detector.model_loaded,
             "error": detector.model_error,
+            "weights_available": settings.model_path.is_file(),
             "input_size": settings.imgsz,
             "default_conf_threshold": settings.conf_threshold,
             "classes": {"0": "pothole", "1": "crack"},
         },
         "held_out_test_metrics": [
-            {"class_name": "Pothole", "mask_map50": 0.931, "mask_map50_95": 0.649},
-            {"class_name": "Crack", "mask_map50": 0.0297, "mask_map50_95": 0.00808},
-            {"class_name": "Overall", "mask_map50": 0.481, "mask_map50_95": 0.328},
+            {
+                "class_name": "Pothole",
+                "test_images": 80,
+                "mask_map50": 0.931,
+                "mask_map50_95": 0.649,
+            },
+            {
+                "class_name": "Crack",
+                "test_images": 20,
+                "mask_map50": 0.0297,
+                "mask_map50_95": 0.00808,
+            },
+            {
+                "class_name": "Overall",
+                "test_images": 100,
+                "mask_map50": 0.481,
+                "mask_map50_95": 0.328,
+            },
         ],
         "disclosures": {
             "crack_limitation": (
@@ -537,6 +679,33 @@ def get_metrics() -> dict[str, Any]:
         },
         "live_stats": live_stats,
     }
+
+
+@app.get("/artifacts/{artifact_name}", tags=["Metrics"])
+def get_training_artifact(artifact_name: str) -> FileResponse:
+    """Serve only the published training report and evaluation visualizations."""
+    artifact_path = TRAINING_ARTIFACTS.get(artifact_name)
+    if artifact_path is None or not artifact_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Training artifact not found.",
+        )
+    return FileResponse(path=artifact_path)
+
+
+@app.get("/model/weights", tags=["Metrics"])
+def download_model_weights() -> FileResponse:
+    """Download the configured production model weights."""
+    if not settings.model_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Configured model weights are not available.",
+        )
+    return FileResponse(
+        path=settings.model_path,
+        media_type="application/octet-stream",
+        filename="best_model_640px.pt",
+    )
 
 
 # ---------------------------------------------------------------------------

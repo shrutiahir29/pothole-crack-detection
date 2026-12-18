@@ -48,6 +48,7 @@ class RoadDamageDetector:
     ) -> None:
         self.model_path = Path(model_path)
         self.default_conf = conf_threshold
+        self.crack_conf_threshold = settings.crack_conf_threshold
         self.imgsz = imgsz
         self.model: YOLO | None = None
         self.model_loaded: bool = False
@@ -83,7 +84,7 @@ class RoadDamageDetector:
             dummy = np.zeros((self.imgsz, self.imgsz, 3), dtype=np.uint8)
             model.predict(
                 source=dummy,
-                conf=self.default_conf,
+                conf=min(self.default_conf, self.crack_conf_threshold),
                 imgsz=self.imgsz,
                 retina_masks=True,
                 verbose=False,
@@ -134,11 +135,12 @@ class RoadDamageDetector:
         total_pixels = float(height * width)
         conf = self.default_conf if conf_threshold is None else float(conf_threshold)
 
+        model_conf = min(conf, self.crack_conf_threshold)
         with self._lock:
             start = time.perf_counter()
             results = self.model.predict(
                 source=image_bgr,
-                conf=conf,
+                conf=model_conf,
                 imgsz=self.imgsz,
                 retina_masks=True,
                 verbose=False,
@@ -158,8 +160,12 @@ class RoadDamageDetector:
                 raw_name = self.class_names.get(class_id, str(class_id)).lower()
                 if raw_name not in ("pothole", "crack"):
                     continue
-
                 confidence = round(float(box.conf[0].item()), 4)
+                required_conf = (
+                    conf if raw_name == "pothole" else self.crack_conf_threshold
+                )
+                if confidence < required_conf:
+                    continue
                 bbox = [round(float(v), 2) for v in box.xyxy[0].tolist()]
 
                 polygon: list[list[float]] = []

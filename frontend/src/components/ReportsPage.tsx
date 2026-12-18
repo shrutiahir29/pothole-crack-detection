@@ -1,5 +1,5 @@
-import { MapPin, RefreshCw } from "lucide-react";
-import { resolveEvidenceUrl } from "../api";
+import { Download, MapPin, RefreshCw } from "lucide-react";
+import { resolveEvidenceUrl, reportsPdfUrl } from "../api";
 import type { DamageClass, ReportRecord, SeverityLevel } from "../types";
 import { ClassBadge, SeverityBadge, formatTimestamp } from "./SeverityBadge";
 
@@ -33,6 +33,14 @@ export function ReportsPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={reportsPdfUrl()}
+            download
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:border-teal-500/60 hover:text-teal-300"
+          >
+            <Download className="h-3.5 w-3.5" />
+            PDF Report
+          </a>
           <select
             aria-label="Filter reports by class"
             value={classFilter}
@@ -82,7 +90,7 @@ export function ReportsPage({
                 key={report.report_id}
                 className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0B1324] shadow-lg flex flex-col"
               >
-                <div className="relative aspect-video bg-[#060B16]">
+                <div className="roadwatch-report-image relative aspect-video bg-[#060B16]">
                   {primaryUrl ? (
                     <img
                       src={primaryUrl}

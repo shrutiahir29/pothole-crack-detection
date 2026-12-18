@@ -50,6 +50,9 @@ class Settings:
         os.getenv("MODEL_PATH", "weights/best_model_640px.pt")
     )
     conf_threshold: float = float(os.getenv("MODEL_CONF_THRESHOLD", "0.20"))
+    crack_conf_threshold: float = float(
+        os.getenv("CRACK_CONF_THRESHOLD", "0.05")
+    )
     imgsz: int = int(os.getenv("MODEL_IMGSZ", "640"))
     severity_moderate_percent: float = float(
         os.getenv("SEVERITY_MODERATE_PERCENT", "1.0")
