@@ -18,19 +18,55 @@ def _resolve_path(raw_path: str, default_base: Path = BASE_DIR) -> Path:
     return path if path.is_absolute() else (default_base / path).resolve()
 
 
+def _storage_path_is_writable(path: Path) -> bool:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / ".roadwatch-write-test"
+        probe.touch()
+        probe.unlink()
+        return True
+    except (OSError, PermissionError):
+        return False
+
+
+def _resolve_storage_path(raw_path: str, fallback: Path) -> Path:
+    resolved = _resolve_path(raw_path)
+    if _storage_path_is_writable(resolved):
+        return resolved
+    fallback.parent.mkdir(parents=True, exist_ok=True)
+    return fallback
+
+
 def _parse_db_path() -> Path:
     """Resolve SQLite database path from ROADWATCH_DB_PATH or DATABASE_URL."""
     explicit_path = os.getenv("ROADWATCH_DB_PATH") or os.getenv("DATABASE_PATH")
     if explicit_path:
-        return _resolve_path(explicit_path)
+        resolved = _resolve_path(explicit_path)
+        if _storage_path_is_writable(resolved.parent):
+            return resolved
+        fallback = (BACKEND_DIR / "pothole_detection.db").resolve()
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        return fallback
 
     database_url = os.getenv("DATABASE_URL", "").strip()
     if database_url.startswith("sqlite:///"):
         sqlite_target = database_url.removeprefix("sqlite:///")
         if sqlite_target:
-            return _resolve_path(sqlite_target)
+            resolved = _resolve_path(sqlite_target)
+            if _storage_path_is_writable(resolved.parent):
+                return resolved
 
     return (BACKEND_DIR / "pothole_detection.db").resolve()
+
+
+def _parse_evidence_dir() -> Path:
+    raw_path = os.getenv("ROADWATCH_EVIDENCE_DIR", "backend/evidence")
+    resolved = _resolve_path(raw_path)
+    if _storage_path_is_writable(resolved):
+        return resolved
+    fallback = (BACKEND_DIR / "evidence").resolve()
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
 
 
 def _parse_cors_origins() -> list[str]:
@@ -67,9 +103,7 @@ class Settings:
         os.getenv("DUPLICATE_TIME_SECONDS", "120")
     )
     db_path: Path = _parse_db_path()
-    evidence_dir: Path = _resolve_path(
-        os.getenv("ROADWATCH_EVIDENCE_DIR", "backend/evidence")
-    )
+    evidence_dir: Path = _parse_evidence_dir()
     cors_origins: tuple[str, ...] = tuple(_parse_cors_origins())
 
 
